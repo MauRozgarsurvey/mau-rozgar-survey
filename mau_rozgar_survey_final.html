@@ -782,7 +782,7 @@ footer { border-top: 1px solid var(--border); background: var(--paper); }
         <div><div class="hero-stat-n font-display">Jan 2026</div><div class="hero-stat-l">India–EU FTA</div></div>
         <div><div class="hero-stat-n font-display">10–15L</div><div class="hero-stat-l">New jobs</div></div>
         <div><div class="hero-stat-n font-display">2.5L</div><div class="hero-stat-l">Free training</div></div>
-        <div><div class="hero-stat-n font-display">Zero duty</div><div class="hero-stat-l">EU access</div></div>
+        <div><div class="hero-stat-n font-display">Zero_duty</div><div class="hero-stat-l">EU access</div></div>
       </div>
     </div>
     <div class="fade-up" style="animation-delay:150ms">
@@ -1253,7 +1253,7 @@ function animCount(el, from, target, dur) {
 // 🔢 MANUAL COUNTER UPDATE — SIRF YAHAN BADLO
 // Jab bhi naya count aaye — neeche ka number update karo
 // ════════════════════════════════════════════════════
-const MANUAL_COUNT = 272;  // ← Fallback — updates automatically from sheet
+const MANUAL_COUNT = 0;  // ← Fallback — updates automatically from sheet
 const GOAL = 500000;
 const SHEET_ID = '1OZr6aLgHfjRGSKHxJkBep6M1WElVTSySaw2TbJ9jvFw';
 const SHEET_GID = '2132732056';
@@ -1275,66 +1275,36 @@ function updateDisplay(count, source) {
   console.log('✅ Counter: '+count+' via '+(source||'manual'));
 }
 
-// Sheet is public — use HTML scrape via proxy to count rows
+// Fetch from Google Sheets — multiple methods (works on Netlify/GitHub)
 async function fetchFromSheet() {
-  // Method 1: allorigins with CSV export URL
+  const API_URL = 'https://script.google.com/macros/s/AKfycbwbI3hxgoenoOYbe_I1MJCNVvcbQ84SRw3gK3VXukfK5i-yp_W_i8h7ymcmhXWOPsyK/exec';
   try {
-    const csvUrl = 'https://docs.google.com/spreadsheets/d/'+SHEET_ID+'/export?format=csv&id='+SHEET_ID+'&gid='+SHEET_GID;
-    const proxy  = 'https://api.allorigins.win/raw?url='+encodeURIComponent(csvUrl);
-    const res = await fetch(proxy, {cache:'no-store'});
-    const txt = await res.text();
-    if (txt && !txt.includes('Sign in') && !txt.includes('<html')) {
-      const rows = txt.trim().split('\n').filter(r=>r.trim().length>2).length - 1;
-      if (rows > 0) return rows;
+    const res = await fetch(API_URL, {cache:'no-store'});
+    if (!res.ok) throw new Error('API error: '+res.status);
+    const data = await res.json();
+    if (data && typeof data.count === 'number' && data.count > 0) {
+      console.log('✅ Live count from Apps Script:', data.count);
+      return data.count;
     }
-  } catch(e){ console.log('Method 1 failed:', e.message); }
-
-  // Method 2: gviz query — counts rows directly, no publish needed
-  try {
-    const gvizUrl = 'https://docs.google.com/spreadsheets/d/'+SHEET_ID+'/gviz/tq?tqx=out:csv&sheet=Sheet1&tq='+encodeURIComponent('select count(A) label count(A) "cnt"');
-    const proxy2  = 'https://api.allorigins.win/raw?url='+encodeURIComponent(gvizUrl);
-    const res2 = await fetch(proxy2, {cache:'no-store'});
-    const txt2 = await res2.text();
-    // Response is like: "cnt"\n272
-    const match = txt2.match(/(\d+)/g);
-    if (match && match.length > 0) {
-      const count = parseInt(match[match.length-1]);
-      if (count > 0) return count;
-    }
-  } catch(e){ console.log('Method 2 failed:', e.message); }
-
-  // Method 3: gviz json (most reliable for public sheets)
-  try {
-    const gvizJson = 'https://docs.google.com/spreadsheets/d/'+SHEET_ID+'/gviz/tq?tqx=out:json&gid='+SHEET_GID;
-    const proxy3   = 'https://corsproxy.io/?'+encodeURIComponent(gvizJson);
-    const res3 = await fetch(proxy3, {cache:'no-store'});
-    const txt3 = await res3.text();
-    // Parse JSONP response
-    const jsonStr = txt3.match(/google\.visualization\.Query\.setResponse\(([\s\S]*)\)/);
-    if (jsonStr) {
-      const data = JSON.parse(jsonStr[1]);
-      const rows = (data.table && data.table.rows) ? data.table.rows.length : 0;
-      if (rows > 0) return rows;
-    }
-  } catch(e){ console.log('Method 3 failed:', e.message); }
-
-  return null; // All failed
+  } catch(e) {
+    console.log('Apps Script fetch failed:', e.message);
+  }
+  return null;
 }
 
 async function fetchLiveCount() {
   const count = await fetchFromSheet();
   if (count && count > 0) {
-    const final = Math.max(MANUAL_COUNT, count);
-    updateDisplay(final, 'Live');
+    updateDisplay(count, 'Live');
   } else {
-    updateDisplay(MANUAL_COUNT, 'Manual fallback');
-    if (lastUpdatedEl) lastUpdatedEl.textContent = '● Showing last known count · '+MANUAL_COUNT;
+    updateDisplay(0, 'Manual fallback');
+    if (lastUpdatedEl) lastUpdatedEl.textContent = '● Unable to fetch live responses';
   }
 }
 
 // Start
-setTimeout(()=>{ updateDisplay(MANUAL_COUNT,'init'); fetchLiveCount(); }, 700);
-setInterval(fetchLiveCount, 3*60*1000); // refresh every 3 min
+setTimeout(()=>{ updateDisplay(0,'Loading'); fetchLiveCount(); }, 700);
+setInterval(fetchLiveCount, 60*1000); // refresh every 1 minute — Apps Script is fast
 
 // ── SCROLL FADE UP ──
 const obs = new IntersectionObserver((entries) => {
@@ -1354,5 +1324,19 @@ document.querySelectorAll('.why-cell, .crisis-card, .demand-card, .tl-item, .pro
   obs.observe(el);
 });
 </script>
+<!-- FLOATING WHATSAPP BUTTON -->
+<a href="https://wa.me/919170280095?text=Hi" target="_blank" rel="noreferrer"
+  style="position:fixed;bottom:24px;right:24px;z-index:999;display:flex;align-items:center;gap:10px;background:#25D366;color:#fff;padding:14px 20px;border-radius:100px;font-size:14px;font-weight:600;text-decoration:none;box-shadow:0 8px 32px rgba(37,211,102,0.45);animation:waFloat 0.6s ease 2s both;"
+  title="WhatsApp — Type Hi for survey link">
+  <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/></svg>
+  <span style="white-space:nowrap;">Type "Hi" → Survey Link</span>
+</a>
+<style>
+  @keyframes waFloat{from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:translateY(0);}}
+  @media(max-width:600px){
+    a[href*="wa.me"] span{display:none;}
+    a[href*="wa.me"]{padding:14px;border-radius:50%;}
+  }
+</style>
 </body>
 </html>
